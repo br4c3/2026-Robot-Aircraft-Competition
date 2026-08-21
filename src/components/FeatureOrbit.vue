@@ -209,12 +209,13 @@ const styleFor = (index: number): CSSProperties => {
     </div>
     <div class="feature-orbit-controls"><button @click="move(-1)">← 이전 기능</button><span>{{current+1}} / {{features.length}}</span><button @click="move(1)">다음 기능 →</button></div>
     <div v-if="selected" class="feature-detail-backdrop" :style="detailOrigin" role="dialog" aria-modal="true" :aria-label="selected.title">
+      <button class="feature-detail-close" aria-label="기술 상세 닫기" @click="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       <article class="feature-detail-card" :class="{ 'detail-dragging': detailDragging }" :style="{ '--book-drag': `${detailDragX}px` }" @pointerdown="detailDown" @pointermove="detailMove" @pointerup="detailUp" @pointercancel="detailUp">
         <i class="book-spine"/><div :key="selected.title" class="feature-cover-content" :class="detailDirection"><FeatureIcon :tag="selected.tag"/><small>{{selected.tag}}</small><h3><span class="book-number">{{String(current+1).padStart(2,'0')}}</span>{{selected.title}}</h3><p>{{selected.text}}</p></div>
       </article>
       <nav class="feature-book-nav" aria-label="기술 상세 페이지 이동"><button aria-label="이전 기술" @click="moveDetail(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button><span>책을 좌우로 넘겨보세요</span><button aria-label="다음 기술" @click="moveDetail(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></nav>
       <article :key="selected.title" class="feature-detail-copy">
-        <button class="feature-detail-close" aria-label="상세 설명 닫기" @click="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><small>ARECADA · 기술 상세</small><h3>{{selected.title}}</h3>
+        <small>ARECADA · 기술 상세</small><h3>{{selected.title}}</h3>
         <figure v-if="selected.images?.[0]" class="feature-detail-hero"><img :src="selected.images[0]" :alt="`${selected.title} 대표 사진`"><figcaption>그림 1. {{selected.title}} 대표 개발 자료</figcaption></figure>
         <section class="paper-abstract"><h4>1. 설계 목적</h4><p>{{designNarrative[selected.tag].objective}}</p></section>
         <section v-if="selected.flow" class="paper-section"><span>2. 설계 방향 및 개발 흐름</span><p class="design-approach">{{designNarrative[selected.tag].approach}}</p><code>{{selected.flow}}</code></section>

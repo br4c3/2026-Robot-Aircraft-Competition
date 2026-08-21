@@ -57,6 +57,12 @@ onMounted(() => {
 
   <div v-if="lightbox" class="lightbox" role="dialog" aria-modal="true" @click.self="lightbox = null">
     <button aria-label="닫기" @click="lightbox = null"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    <div><video v-if="lightbox.video" :src="lightbox.video" :poster="lightbox.image" controls autoplay playsinline /><img v-else :src="lightbox.image" :alt="lightbox.title"><div class="lightbox-caption"><small>{{ lightbox.category }}</small><h3>{{ lightbox.title }}</h3><p>{{ lightbox.caption }}</p></div></div>
+    <div>
+      <div class="lightbox-media">
+        <video v-if="lightbox.video" :src="lightbox.video" :poster="lightbox.image" controls autoplay playsinline />
+        <img v-else :src="lightbox.image" :alt="lightbox.title">
+      </div>
+      <div class="lightbox-caption"><small>{{ lightbox.category }}</small><h3>{{ lightbox.title }}</h3><p>{{ lightbox.caption }}</p></div>
+    </div>
   </div>
 </template>
