@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { CSSProperties } from 'vue'
 import FeatureIcon from './FeatureIcon.vue'
 import TechnicalEvidence from './TechnicalEvidence.vue'
@@ -16,10 +16,14 @@ const detailOrigin = ref<CSSProperties>({})
 const detailDragX = ref(0)
 const detailDragging = ref(false)
 const detailDirection = ref<'page-next' | 'page-prev'>('page-next')
+const pageTurnOut = ref<'page-out-next' | 'page-out-prev' | null>(null)
+const detailHasTurned = ref(false)
 const showHint = ref(true)
 let startX = 0
+let startY = 0
 let detailStartX = 0
 let wasDragged = false
+let pageTurnTimer: ReturnType<typeof setTimeout> | undefined
 const cardColors = [
   { bg: '#163a5f', fg: '#f5fbff', accent: '#7ed8ff' },
   { bg: '#9e3f32', fg: '#fff9f4', accent: '#ffc08f' },
@@ -29,6 +33,24 @@ const cardColors = [
   { bg: '#286582', fg: '#f4fbff', accent: '#8cddff' },
   { bg: '#4d5b36', fg: '#fbfff4', accent: '#c9e98c' },
 ]
+const stackedDetails = computed(() => [2, 1].map(offset => {
+  const index = (current.value + offset) % props.features.length
+  const feature = props.features[index]
+  const color = cardColors[index % cardColors.length]
+  return {
+    feature,
+    index,
+    offset,
+    style: {
+      '--stack-x': `${offset * 44}px`,
+      '--stack-y': `${offset * 14}px`,
+      '--stack-z': 4 - offset,
+      '--card-bg': color.bg,
+      '--card-fg': color.fg,
+      '--card-accent': color.accent,
+    } as CSSProperties,
+  }
+}))
 const reportDetails: Record<string, string[]> = {
   AIRFRAME: [
     '전방 추진계는 T-motor AT4120 KV500, 후방 리프트 추진계는 T-motor MN5212 KV420, 전원은 PT 6S B22000 배터리로 구성했습니다.',
@@ -111,9 +133,27 @@ const implementationHeadings: Record<string, string[]> = {
 }
 
 const move = (step: number) => { current.value = (current.value + step + props.features.length) % props.features.length; dragX.value = 0 }
-const down = (event: PointerEvent) => { dragging.value = true; wasDragged = false; startX = event.clientX }
-const drag = (event: PointerEvent) => { if (dragging.value) { dragX.value = event.clientX - startX; if (Math.abs(dragX.value) > 8) { wasDragged = true; const stage = event.currentTarget as HTMLElement; if (!stage.hasPointerCapture(event.pointerId)) stage.setPointerCapture(event.pointerId) } } }
-const up = () => { if (!dragging.value) return; dragging.value = false; if (dragX.value > 55) move(1); else if (dragX.value < -55) move(-1); else dragX.value = 0 }
+const down = (event: PointerEvent) => { dragging.value = true; wasDragged = false; startX = event.clientX; startY = event.clientY }
+const drag = (event: PointerEvent) => {
+  if (!dragging.value) return
+  const deltaX = event.clientX - startX
+  const deltaY = event.clientY - startY
+  if (!wasDragged && Math.abs(deltaY) > Math.abs(deltaX)) return
+  dragX.value = deltaX
+  if (Math.abs(deltaX) > 6) {
+    wasDragged = true
+    const stage = event.currentTarget as HTMLElement
+    if (!stage.hasPointerCapture(event.pointerId)) stage.setPointerCapture(event.pointerId)
+  }
+}
+const up = () => {
+  if (!dragging.value) return
+  dragging.value = false
+  if (dragX.value > 36) move(-1)
+  else if (dragX.value < -36) move(1)
+  else dragX.value = 0
+}
+const cancelDrag = () => { dragging.value = false; dragX.value = 0 }
 const open = (feature: Feature, index: number, event: Event) => {
   if (wasDragged) return
   if (index !== current.value) {
@@ -145,16 +185,28 @@ const open = (feature: Feature, index: number, event: Event) => {
     '--card-accent': cardColors[index % cardColors.length].accent,
   } as CSSProperties
   showHint.value = false
+  detailHasTurned.value = false
   selected.value = feature
 }
-const close = () => { selected.value = null }
+const close = () => { if (pageTurnTimer) clearTimeout(pageTurnTimer); pageTurnOut.value = null; detailHasTurned.value = false; selected.value = null }
 const moveDetail = (step: number) => {
-  detailDirection.value = step > 0 ? 'page-next' : 'page-prev'
-  current.value = (current.value + step + props.features.length) % props.features.length
-  selected.value = props.features[current.value]
-  const color = cardColors[current.value % cardColors.length]
-  detailOrigin.value = { ...detailOrigin.value, '--card-bg': color.bg, '--card-fg': color.fg, '--card-accent': color.accent } as CSSProperties
-  detailDragX.value = 0
+  if (pageTurnOut.value) return
+  const direction = step > 0 ? 1 : -1
+  const turn = (remaining: number) => {
+    detailDirection.value = direction > 0 ? 'page-next' : 'page-prev'
+    pageTurnOut.value = direction > 0 ? 'page-out-next' : 'page-out-prev'
+    pageTurnTimer = setTimeout(() => {
+      current.value = (current.value + direction + props.features.length) % props.features.length
+      selected.value = props.features[current.value]
+      const color = cardColors[current.value % cardColors.length]
+      detailOrigin.value = { ...detailOrigin.value, '--card-bg': color.bg, '--card-fg': color.fg, '--card-accent': color.accent } as CSSProperties
+      detailDragX.value = 0
+      detailHasTurned.value = true
+      pageTurnOut.value = null
+      if (remaining > 1) pageTurnTimer = setTimeout(() => turn(remaining - 1), 45)
+    }, 380)
+  }
+  turn(Math.abs(step))
 }
 const detailDown = (event: PointerEvent) => { detailDragging.value = true; detailStartX = event.clientX }
 const detailMove = (event: PointerEvent) => {
@@ -182,7 +234,7 @@ const implementationGroups = (feature: Feature) => {
 }
 const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') close() }
 onMounted(() => document.addEventListener('keydown', escape))
-onUnmounted(() => { document.removeEventListener('keydown', escape); document.body.style.overflow = '' })
+onUnmounted(() => { if (pageTurnTimer) clearTimeout(pageTurnTimer); document.removeEventListener('keydown', escape); document.body.style.overflow = '' })
 watch(selected, value => { document.body.style.overflow = value ? 'hidden' : '' })
 const styleFor = (index: number): CSSProperties => {
   let offset = index - current.value
@@ -201,8 +253,8 @@ const styleFor = (index: number): CSSProperties => {
 
 <template>
   <div class="feature-orbit">
-    <p v-if="showHint" class="feature-orbit-tip">카드를 눌러 기술 상세를 확인하세요</p>
-    <div class="feature-orbit-stage" @pointerdown="down" @pointermove="drag" @pointerup="up" @pointercancel="up">
+    <p v-if="showHint" class="feature-orbit-tip"><span class="desktop-tip">카드를 눌러 기술 상세를 확인하세요</span><span class="mobile-tip">카드를 탭하면 상세 · 좌우로 밀어 넘기기</span></p>
+    <div class="feature-orbit-stage" :class="{ dragging }" @pointerdown="down" @pointermove="drag" @pointerup="up" @pointercancel="cancelDrag">
       <article v-for="(feature,index) in features" :key="feature.title" :style="styleFor(index)" :class="{dragging:dragging&&index===current}" role="button" :tabindex="index===current?0:-1" @click="open(feature,index,$event)" @keydown.enter="open(feature,index,$event)">
         <i class="book-spine"/><FeatureIcon :tag="feature.tag"/><small>{{feature.tag}}</small><h3><span class="book-number">{{String(index+1).padStart(2,'0')}}</span>{{feature.title}}</h3><p>{{feature.text}}</p><span class="feature-open">기술 상세 보기 ↗</span>
       </article>
@@ -210,10 +262,13 @@ const styleFor = (index: number): CSSProperties => {
     <div class="feature-orbit-controls"><button @click="move(-1)">← 이전 기능</button><span>{{current+1}} / {{features.length}}</span><button @click="move(1)">다음 기능 →</button></div>
     <div v-if="selected" class="feature-detail-backdrop" :style="detailOrigin" role="dialog" aria-modal="true" :aria-label="selected.title">
       <button class="feature-detail-close" aria-label="기술 상세 닫기" @click="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-      <article class="feature-detail-card" :class="{ 'detail-dragging': detailDragging }" :style="{ '--book-drag': `${detailDragX}px` }" @pointerdown="detailDown" @pointermove="detailMove" @pointerup="detailUp" @pointercancel="detailUp">
+      <button v-for="item in stackedDetails" :key="`stack-${item.feature.tag}`" type="button" class="feature-detail-stack-card" :style="item.style" :disabled="Boolean(pageTurnOut)" :aria-label="`${item.feature.title} 카드로 이동`" @click="moveDetail(item.offset)">
+        <small>{{ String(item.index + 1).padStart(2, '0') }}</small>
+        <span>{{ item.feature.title }}</span>
+      </button>
+      <article class="feature-detail-card" :class="[{ 'detail-dragging': detailDragging, 'detail-steady': detailHasTurned }, pageTurnOut]" :style="{ '--book-drag': `${detailDragX}px` }" @pointerdown="detailDown" @pointermove="detailMove" @pointerup="detailUp" @pointercancel="detailUp">
         <i class="book-spine"/><div :key="selected.title" class="feature-cover-content" :class="detailDirection"><FeatureIcon :tag="selected.tag"/><small>{{selected.tag}}</small><h3><span class="book-number">{{String(current+1).padStart(2,'0')}}</span>{{selected.title}}</h3><p>{{selected.text}}</p></div>
       </article>
-      <nav class="feature-book-nav" aria-label="기술 상세 페이지 이동"><button aria-label="이전 기술" @click="moveDetail(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button><span>책을 좌우로 넘겨보세요</span><button aria-label="다음 기술" @click="moveDetail(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></nav>
       <article :key="selected.title" class="feature-detail-copy">
         <small>ARECADA · 기술 상세</small><h3>{{selected.title}}</h3>
         <figure v-if="selected.images?.[0]" class="feature-detail-hero"><img :src="selected.images[0]" :alt="`${selected.title} 대표 사진`"><figcaption>그림 1. {{selected.title}} 대표 개발 자료</figcaption></figure>
@@ -229,7 +284,7 @@ const styleFor = (index: number): CSSProperties => {
             </section>
           </div>
         </section>
-        <section v-if="detailMedia(selected).length" class="feature-records"><span>5. 개발 및 실험 기록</span><div><figure v-for="(media,index) in detailMedia(selected)" :key="media.src" class="feature-inline-media"><img v-if="media.type==='image'" :src="media.src" :alt="media.caption" loading="lazy"><video v-else :src="media.src" :poster="media.poster" controls autoplay muted loop playsinline preload="metadata" :aria-label="media.caption"/><figcaption>그림 {{index+3}}. {{media.caption}}</figcaption></figure></div></section>
+        <section v-if="detailMedia(selected).length" class="feature-records"><span>5. 개발 및 실험 기록</span><div><figure v-for="(media,index) in detailMedia(selected)" :key="media.src" class="feature-inline-media" :class="{ 'autonomy-development-2': selected.tag === 'AUTONOMY' && index === 0 }"><img v-if="media.type==='image'" :src="media.src" :alt="media.caption" loading="lazy"><video v-else :src="media.src" :poster="media.poster" controls autoplay muted loop playsinline preload="metadata" :aria-label="media.caption"/><figcaption>그림 {{index+3}}. {{media.caption}}</figcaption></figure></div></section>
         <section v-if="selected.result" class="paper-conclusion"><span>6. 결과 및 고찰</span><p>{{selected.result}}</p></section>
       </article>
     </div>

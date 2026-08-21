@@ -75,7 +75,7 @@ const spec = evidence[props.tag]
             <span v-else>{{ String(index + 1).padStart(2, '0') }}</span>
             <div><b>{{ node.label }}</b><small>{{ node.meta }}</small></div>
           </article>
-          <i v-if="index < spec.flow.length - 1" class="technical-arrow">→</i>
+          <i v-if="index < spec.flow.length - 1" class="technical-arrow" aria-hidden="true" />
         </template>
       </div>
       <figcaption>그림 2. {{ spec.heading }} 흐름도</figcaption>
